@@ -60,6 +60,15 @@ python rag.py list
 
 Indeks disimpan di `rag_index.json` di samping skrip (atau `--db <path>`).
 
+## Web UI (tanya dari HP)
+
+```powershell
+python rag_server.py         # http://IP-PC:8753/
+```
+
+Halaman chat untuk bertanya tentang dokumen yang sudah diindeks, dengan daftar sumber
+di bawah tiap jawaban. Opsi environment: `RAG_DB` (file indeks), `PORT`, `OLLAMA_URL`.
+
 ## Opsi
 
 | Opsi | Arti |
@@ -113,7 +122,6 @@ Tidak butuh Ollama - semuanya jalan offline.
 
 - Indeks inkremental (hanya file yang berubah)
 - Pola abaikan per file
-- Web UI opsional
 
 ## Kontribusi
 

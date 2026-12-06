@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#131313">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>RAG · Tanya Dokumen</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wordmark"><span class="led" id="led"></span>RAG<span class="dim">/DOKUMEN</span></div>
+    <span class="model" id="modelText">memuat…</span>
+  </header>
+
+  <main class="wrap">
+    <section class="chat" id="chat" aria-live="polite">
+      <div class="bubble assistant">Halo! Tanyakan apa saja tentang dokumen yang sudah diindeks.</div>
+    </section>
+
+    <form class="composer" id="askForm">
+      <input id="questionInput" type="text" placeholder="Tanya dokumenmu…" autocomplete="off" enterkeyhint="send">
+      <button class="send" type="submit" aria-label="Kirim">→</button>
+    </form>
+
+    <details class="docs">
+      <summary>Dokumen terindeks <span id="docCount"></span></summary>
+      <ul id="docList"></ul>
+    </details>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

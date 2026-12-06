@@ -60,6 +60,15 @@ python rag.py list
 
 The index is stored in `rag_index.json` next to the script (or `--db <path>`).
 
+## Web UI (ask from your phone)
+
+```powershell
+python rag_server.py         # http://PC-IP:8753/
+```
+
+A chat page for asking questions about the indexed documents, with sources listed
+under each answer. Environment options: `RAG_DB` (index file), `PORT`, `OLLAMA_URL`.
+
 ## Options
 
 | Option | Meaning |
@@ -114,7 +123,6 @@ No Ollama is needed - everything runs offline.
 
 - Incremental indexing (only changed files)
 - Per-file ignore patterns
-- Optional web UI
 
 ## Contributing
 

@@ -4,6 +4,17 @@ All notable changes to Local RAG are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## 1.1.0 - 2026-12-06
+
+### Added
+
+- Web UI (`rag_server.py` + `web/`): a chat page to ask questions about the indexed
+  documents from a phone or PC, with sources listed under each answer.
+  Environment options `RAG_DB`, `PORT`, `OLLAMA_URL`.
+- Verified in the browser: question "Berapa anggaran proyek Alpha?" was answered
+  "150 juta rupiah" from the indexed document with sources shown, and an empty
+  question is rejected.
+
 ## 1.0.0 - 2026-12-06
 
 First public release.
