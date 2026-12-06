@@ -1,0 +1,10 @@
+# Indeks RAG lokal
+rag_index.json
+*.index.json
+
+# Python
+__pycache__/
+*.pyc
+
+# OS
+Thumbs.db
