@@ -4,6 +4,13 @@ All notable changes to Local RAG are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## 1.1.1 - 2026-12-06
+
+### Fixed
+
+- CI: test on Python 3.9 and 3.12 - Python 3.8 is no longer available on the
+  current Ubuntu runner. The code still supports Python 3.8+.
+
 ## 1.1.0 - 2026-12-06
 
 ### Added
