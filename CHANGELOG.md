@@ -8,8 +8,9 @@ and this project uses [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- CI: test on Python 3.9 and 3.12 - Python 3.8 is no longer available on the
-  current Ubuntu runner. The code still supports Python 3.8+.
+- CI: run the tests on `ubuntu-latest` with the Python shipped by the runner
+  (actions/setup-python has no builds for the current Ubuntu image) and on
+  `windows-latest` with Python 3.12. The code still supports Python 3.8+.
 
 ## 1.1.0 - 2026-12-06
 
