@@ -26,6 +26,7 @@ from datetime import datetime
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DB = os.path.join(HERE, 'rag_index.json')
 DEFAULT_OLLAMA = os.environ.get('OLLAMA_URL', 'http://127.0.0.1:11434')
+__version__ = '1.0.0'
 
 TEXT_EXTS = {'.md', '.txt', '.markdown', '.rst', '.log', '.json', '.csv'}
 PDF_EXTS = {'.pdf'}
@@ -429,6 +430,7 @@ def cmd_list(args):
 def main():
     parser = argparse.ArgumentParser(description='RAG dokumen lokal')
     parser.add_argument('--db', default=DEFAULT_DB, help='file indeks JSON')
+    parser.add_argument('--version', action='version', version='local-rag ' + __version__)
     sub = parser.add_subparsers(dest='command', required=True)
 
     p_index = sub.add_parser('index', help='indeks folder dokumen')
