@@ -13,6 +13,7 @@ Pemakaian:
   python rag.py list
 """
 import argparse
+import fnmatch
 import json
 import math
 import os
@@ -80,12 +81,43 @@ def extract_pdf(path):
 
 
 def iter_docs(folder):
+    # load .ragignore if exists
+    ignore_patterns = []
+    ignore_file = os.path.join(folder, '.ragignore')
+    if os.path.exists(ignore_file):
+        try:
+            with open(ignore_file, 'r', encoding='utf-8') as fh:
+                for line in fh:
+                    line = line.strip()
+                    if line and not line.startswith('#'):
+                        ignore_patterns.append(line)
+        except Exception:
+            pass
     for base, dirs, files in os.walk(folder):
-        dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d != '__pycache__')
+        dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d != '__pycache__' and d != 'node_modules')
+        # filter dirs by ignore patterns
+        kept_dirs = []
+        for d in dirs:
+            rel_dir = os.path.relpath(os.path.join(base, d), folder).replace('\\', '/')
+            skip = False
+            for pat in ignore_patterns:
+                if fnmatch.fnmatch(rel_dir, pat) or fnmatch.fnmatch(rel_dir + '/', pat) or fnmatch.fnmatch(d, pat):
+                    skip = True
+                    break
+            if not skip:
+                kept_dirs.append(d)
+        dirs[:] = kept_dirs
         for name in sorted(files):
             ext = os.path.splitext(name)[1].lower()
             if ext in TEXT_EXTS or ext in PDF_EXTS:
-                yield os.path.join(base, name)
+                rel = os.path.relpath(os.path.join(base, name), folder).replace('\\', '/')
+                skip = False
+                for pat in ignore_patterns:
+                    if fnmatch.fnmatch(rel, pat) or fnmatch.fnmatch(name, pat):
+                        skip = True
+                        break
+                if not skip:
+                    yield os.path.join(base, name)
 
 
 # ------------------------------------------------------------------ chunking & indeks
@@ -146,10 +178,48 @@ def local_embed(text, dims=EMBED_DIMS):
     return vec
 
 
-def build_index(folder, db_path, embed=None):
+def build_index(folder, db_path, embed=None, incremental=True):
+    folder_abs = os.path.abspath(folder)
+    old = None
+    old_by_path = {}
+    if incremental and os.path.exists(db_path):
+        try:
+            old = load_index(db_path)
+            if os.path.abspath(old.get('folder', '')) == folder_abs:
+                for f in old.get('files', []):
+                    old_by_path[f['path']] = f
+        except Exception:
+            old = None
+            old_by_path = {}
+
     files = []
     chunks = []
+    # collect current files
+    current_paths = set()
     for path in iter_docs(folder):
+        rel = os.path.relpath(path, folder)
+        current_paths.add(rel)
+        try:
+            st = os.stat(path)
+        except OSError:
+            continue
+        mtime = int(st.st_mtime)
+        size = int(st.st_size)
+        oldf = old_by_path.get(rel)
+        need_rebuild = True
+        if oldf and oldf.get('mtime') == mtime and oldf.get('size') == size:
+            # reuse chunks from old
+            need_rebuild = False
+        if not need_rebuild and old:
+            # copy chunks for this file
+            file_chunks = [dict(ch) for ch in old.get('chunks', []) if ch.get('file') == rel]
+            if not file_chunks:
+                need_rebuild = True
+            else:
+                files.append({'path': rel, 'chunks': len(file_chunks), 'mtime': mtime, 'size': size})
+                chunks.extend(file_chunks)
+                continue
+        # rebuild this file
         try:
             text = extract_text(path)
         except Exception as err:  # noqa: BLE001
@@ -157,9 +227,8 @@ def build_index(folder, db_path, embed=None):
             continue
         if not text.strip():
             continue
-        rel = os.path.relpath(path, folder)
         pieces = chunk_text(text)
-        files.append({'path': rel, 'chunks': len(pieces)})
+        files.append({'path': rel, 'chunks': len(pieces), 'mtime': mtime, 'size': size})
         for i, piece in enumerate(pieces):
             tokens = tokenize(piece)
             if not tokens:
@@ -172,6 +241,8 @@ def build_index(folder, db_path, embed=None):
                 'len': len(tokens),
             })
 
+    # If incremental, we already included reused chunks for unchanged files.
+    # Remove embeddings? embeddings depend on embed type; if embed settings changed, easier to recompute all.
     embed_type = None
     embed_model = None
     embed_dims = None
@@ -179,26 +250,39 @@ def build_index(folder, db_path, embed=None):
         if embed.get('type') == 'ollama':
             embed_type = 'ollama'
             embed_model = embed['model']
-            print('Membuat embedding %d potongan dengan %s…' % (len(chunks), embed_model), file=sys.stderr)
-            batch_size = 16
-            try:
-                for start in range(0, len(chunks), batch_size):
-                    batch = chunks[start:start + batch_size]
-                    vectors = ollama_embed(embed['base'], embed_model, [c['text'] for c in batch])
-                    for ch, vec in zip(batch, vectors):
-                        ch['emb'] = vec
-            except Exception as err:  # noqa: BLE001
-                print('Peringatan: embedding gagal (%s) - indeks disimpan tanpa embedding.' % err, file=sys.stderr)
-                for ch in chunks:
-                    ch.pop('emb', None)
-                embed_type = None
-                embed_model = None
         else:
             embed_type = 'local'
             embed_dims = EMBED_DIMS
-            print('Membuat embedding lokal %d potongan (%d dimensi)…' % (len(chunks), embed_dims), file=sys.stderr)
-            for ch in chunks:
-                ch['emb'] = local_embed(ch['text'], embed_dims)
+        # If old had different embed type, recompute all; simple approach: recompute all for simplicity
+        recompute_embed = True
+        if old and old.get('embed_type') == embed_type:
+            if embed_type == 'ollama' and old.get('embed_model') == embed_model:
+                recompute_embed = False
+            if embed_type == 'local':
+                recompute_embed = False
+        if recompute_embed:
+            if embed_type == 'ollama':
+                print('Membuat embedding %d potongan dengan %s…' % (len(chunks), embed_model), file=sys.stderr)
+                batch_size = 16
+                try:
+                    for start in range(0, len(chunks), batch_size):
+                        batch = chunks[start:start + batch_size]
+                        vectors = ollama_embed(embed['base'], embed_model, [c['text'] for c in batch])
+                        for ch, vec in zip(batch, vectors):
+                            ch['emb'] = vec
+                except Exception as err:  # noqa: BLE001
+                    print('Peringatan: embedding gagal (%s) - indeks disimpan tanpa embedding.' % err, file=sys.stderr)
+                    for ch in chunks:
+                        ch.pop('emb', None)
+                    embed_type = None
+                    embed_model = None
+            else:
+                print('Membuat embedding lokal %d potongan (%d dimensi)…' % (len(chunks), embed_dims), file=sys.stderr)
+                for ch in chunks:
+                    ch['emb'] = local_embed(ch['text'], embed_dims)
+        else:
+            # reuse embeddings if present
+            pass
 
     df = Counter()
     for ch in chunks:
@@ -208,7 +292,7 @@ def build_index(folder, db_path, embed=None):
     index = {
         'version': 2,
         'created': datetime.now().isoformat(timespec='seconds'),
-        'folder': os.path.abspath(folder),
+        'folder': folder_abs,
         'files': files,
         'n': len(chunks),
         'df': dict(df),
@@ -361,7 +445,8 @@ def cmd_index(args):
         if embed is None:
             print('Memakai embedding lokal subword (tanpa model).', file=sys.stderr)
             embed = {'type': 'local'}
-    index = build_index(args.folder, args.db, embed)
+    incremental = not getattr(args, 'full', False)
+    index = build_index(args.folder, args.db, embed, incremental=incremental)
     print('Indeks dibuat: %s' % args.db)
     print('  %d file, %d potongan teks' % (len(index['files']), index['n']))
     if index.get('embed_type') == 'ollama':
@@ -369,7 +454,7 @@ def cmd_index(args):
     elif index.get('embed_type') == 'local':
         print('  embedding: lokal subword (%d dimensi)' % (index.get('embed_dims') or EMBED_DIMS))
     for f in index['files']:
-        print('  - %s (%d)' % (f['path'], f['chunks']))
+        print('  - %s (%d)' % (f['path'], f.get('chunks', 0)))
 
 
 def cmd_ask(args):
@@ -438,6 +523,7 @@ def main():
     p_index.add_argument('--embed', action='store_true', help='buat embedding (Ollama bila didukung, jika tidak subword lokal)')
     p_index.add_argument('--embed-model', default='', help='model embedding (default: otomatis)')
     p_index.add_argument('--ollama', default=DEFAULT_OLLAMA)
+    p_index.add_argument('--full', action='store_true', help='rebuild penuh (abaikan indeks lama)')
     p_index.set_defaults(func=cmd_index)
 
     p_ask = sub.add_parser('ask', help='tanya jawab dengan dokumen')
